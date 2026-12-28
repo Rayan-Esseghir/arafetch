@@ -29,7 +29,6 @@ git clone https://github.com/Rayan-Esseghir/arafetch.git
 cd arafetch
 Set-ExecutionPolicy -Scope Process Bypass
 .\install.ps1
-. $PROFILE
 arafetch
 ```
 
@@ -43,23 +42,27 @@ arafetch
 
 ## 🛠 Usage
 
-| Command | What it does |
-| --- | --- |
-| `arafetch` | Show a random verse |
-| `arafetch -Theme ocean` | `gold`, `emerald`, `rose`, `ocean` or `random` |
-| `arafetch -Size 40` | Text size (default 32) |
-| `arafetch -Font "Segoe UI"` | Use another installed font |
-| `arafetch -File .\my-poems.json` | Use your own library |
+```text
+  arafetch                     show a verse
+  arafetch copy                copy the last verse
+  arafetch save [file.png]     save the last verse as a picture
+  arafetch fav                 keep the last verse
+  arafetch favs                show one of your favorites
+  arafetch daily               today's verse
+  arafetch explain            meaning of the last verse (some verses)
+  arafetch -Era <Tab>         choose an era
+  arafetch add                add your own verse
+  arafetch -Poet <Tab>         choose a poet
+  arafetch config theme ocean  gold, emerald, rose, ocean, random, auto
+  arafetch config size 40      text size (14 to 96)
+  arafetch config daily on     plain "arafetch" shows today's verse
+```
+
+Tab completes actions, themes and poet names.
 
 ## 🌅 Greet me on startup
 
-Off by default. Run these from the project folder:
-
-```powershell
-.\install.ps1 -Startup      # turn on
-.\install.ps1               # turn off
-.\install.ps1 -Uninstall    # remove the command
-```
+The installer asks. Run `.\install.ps1` again to change your answer, or `.\install.ps1 -Uninstall` to remove the command.
 
 ## 📜 Add your own poems
 
@@ -84,7 +87,7 @@ Terminals often mangle Arabic, so arafetch lets Windows draw the verse as an ima
 | Nothing appears | Use Windows Terminal 1.22 or newer |
 | Command broke after moving the folder | Run `.\install.ps1` again |
 
-The verse is an image, so it can't be copied as text.
+The verse is an image. Use `arafetch copy` to get its text.
 
 ## 🤝 Contributing
 
