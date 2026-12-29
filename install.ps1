@@ -1,4 +1,5 @@
-﻿# Adds the "arafetch" command to your PowerShell profile
+﻿#requires -Version 7.0
+# Adds the "arafetch" command to your PowerShell profile
 #   .\install.ps1               install (asks about startup)
 #   .\install.ps1 -NoStartup    command only
 #   .\install.ps1 -Startup      also show a poem when pwsh opens

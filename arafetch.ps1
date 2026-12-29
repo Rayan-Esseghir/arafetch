@@ -1,4 +1,5 @@
-﻿# arafetch 2.0 - random Arabic poetry, drawn as a Sixel image
+﻿#requires -Version 7.0
+# arafetch 2.0 - random Arabic poetry, drawn as a Sixel image
 # Needs Windows Terminal 1.22 or newer
 param(
     [Parameter(Position = 0)]
@@ -18,12 +19,20 @@ param(
         }
     })]
     [string]$Poet,
-    [ValidateSet('العصر الجاهلي', 'صدر الإسلام', 'العصر الأموي', 'العصر العباسي', 'العصر الأندلسي', 'العصر الحديث')]
+    [ValidateSet('jahili', 'islamic', 'umayyad', 'abbasid', 'andalusi', 'mamluk', 'modern',
+        'العصر الجاهلي', 'صدر الإسلام', 'العصر الأموي', 'العصر العباسي', 'العصر الأندلسي', 'العصر المملوكي', 'العصر الحديث')]
     [string]$Era,
     [string]$Font,
     [int]$Size,
     [string]$File = "$PSScriptRoot\poems.json"
 )
+
+# English era names are short forms of the Arabic ones
+$eraNames = @{
+    jahili = 'العصر الجاهلي'; islamic = 'صدر الإسلام'; umayyad = 'العصر الأموي'; abbasid = 'العصر العباسي'
+    andalusi = 'العصر الأندلسي'; mamluk = 'العصر المملوكي'; modern = 'العصر الحديث'
+}
+if ($Era -and $eraNames.ContainsKey($Era)) { $Era = $eraNames[$Era] }
 
 # ---- Saved settings and history ----
 $dir = Join-Path ([Environment]::GetFolderPath('LocalApplicationData')) 'arafetch'
@@ -73,7 +82,8 @@ switch ($Action) {
   arafetch favs                show one of your favorites
   arafetch daily               today's verse
   arafetch explain            meaning of the last verse (some verses)
-  arafetch -Era <Tab>         choose an era
+  arafetch -Era abbasid       jahili, islamic, umayyad, abbasid,
+                              andalusi, mamluk, modern
   arafetch add                add your own verse
   arafetch -Poet <Tab>         choose a poet
   arafetch config theme ocean  gold, emerald, rose, ocean, random, auto
@@ -297,26 +307,6 @@ if (Test-Path $erasFile) {
 }
 $g.DrawString($caption, $poetFont, $white, $box, $format)
 
-# Frame: double line with a diamond on each corner and an open top center
-$right = $width - 10; $bottom = $height - 10
-foreach ($f in @(@(0, 2, 255), @(5, 1, 140))) {
-    $in = $f[0]
-    $pen = New-Object System.Drawing.Pen([System.Drawing.Color]::FromArgb($f[2], 255, 255, 255), $f[1])
-    $l = 10 + $in; $t = 10 + $in; $rt = $right - $in; $bt = $bottom - $in
-    $g.DrawLine($pen, $l, $t, ($mid - 26), $t)
-    $g.DrawLine($pen, ($mid + 26), $t, $rt, $t)
-    $g.DrawLine($pen, $l, $bt, $rt, $bt)
-    $g.DrawLine($pen, $l, $t, $l, $bt)
-    $g.DrawLine($pen, $rt, $t, $rt, $bt)
-    $pen.Dispose()
-}
-foreach ($d in @(@(10, 10, 8), @($right, 10, 8), @(10, $bottom, 8), @($right, $bottom, 8), @($mid, 12, 9), @(($mid - 16), 12, 3), @(($mid + 16), 12, 3))) {
-    $cx, $cy, $r = $d
-    $points = [System.Drawing.Point[]]@(
-        [System.Drawing.Point]::new($cx, $cy - $r), [System.Drawing.Point]::new($cx + $r, $cy),
-        [System.Drawing.Point]::new($cx, $cy + $r), [System.Drawing.Point]::new($cx - $r, $cy))
-    $g.FillPolygon($white, $points)
-}
 $g.Dispose()
 
 # ---- Colors and pixels ----
