@@ -26,15 +26,21 @@ if (-not $Uninstall) {
     $script = "$PSScriptRoot\arafetch.ps1"
     $quoted = $script.Replace("'", "''")
     $lines += "Set-Alias arafetch '$quoted' # arafetch"
+    # "af" is the short name, unless something else already uses it
+    $taken = Get-Command af -ErrorAction Ignore
+    $shortName = -not $taken -or $taken.Definition -like '*arafetch.ps1'
+    if ($shortName) { $lines += "Set-Alias af '$quoted' # arafetch" }
     if ($Startup) { $lines += 'arafetch # arafetch' }
 }
 Set-Content $PROFILE $lines -Encoding UTF8
 
 # apply to this window too
 Remove-Item Function:\arafetch, Alias:\arafetch -ErrorAction Ignore
+if ($Uninstall -and (Get-Alias af -ErrorAction Ignore).Definition -like '*arafetch.ps1') { Remove-Item Alias:\af }
 if ($Uninstall) {
     Write-Host 'Removed.' -ForegroundColor Green
 } else {
     Set-Alias arafetch $script -Scope Global
+    if ($shortName) { Set-Alias af $script -Scope Global }
     Write-Host 'Done. Type: arafetch   (or: arafetch help)' -ForegroundColor Green
 }

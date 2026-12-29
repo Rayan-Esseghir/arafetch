@@ -3,7 +3,8 @@
 # Needs Windows Terminal 1.22 or newer
 param(
     [Parameter(Position = 0)]
-    [ValidateSet('show', 'copy', 'save', 'fav', 'favs', 'daily', 'add', 'explain', 'config', 'help')]
+    [ValidateSet('show', 'copy', 'save', 'fav', 'favs', 'daily', 'add', 'explain', 'config', 'help', 'mine', 'remove', 'settings',
+        'gold', 'emerald', 'rose', 'ocean', 'jahili', 'islamic', 'umayyad', 'abbasid', 'andalusi', 'mamluk', 'modern')]
     [string]$Action = 'show',
     [Parameter(Position = 1)][string]$Name,     # config: setting. save: file name
     [Parameter(Position = 2)][string]$Value,    # config: new value
@@ -24,7 +25,19 @@ param(
     [string]$Era,
     [string]$Font,
     [int]$Size,
-    [string]$File = "$PSScriptRoot\poems.json"
+    [string]$File = "$PSScriptRoot\poems.json",
+    [string]$Collection,
+    [string]$Color,
+    [ValidateSet('on', 'off', 'rounded')][string]$Frame,
+    [ValidateSet('center', 'left', 'right')][string]$Align,
+    [ValidateRange(0, 5)][int]$Padding,
+    [ValidateRange(40, 400)][int]$CardColumns,
+    [int]$Seed,
+    [switch]$Bold,
+    [switch]$NoPoet,
+    [switch]$Animate,
+    [switch]$Translate,
+    [switch]$Text
 )
 
 # English era names are short forms of the Arabic ones
@@ -32,6 +45,9 @@ $eraNames = @{
     jahili = 'العصر الجاهلي'; islamic = 'صدر الإسلام'; umayyad = 'العصر الأموي'; abbasid = 'العصر العباسي'
     andalusi = 'العصر الأندلسي'; mamluk = 'العصر المملوكي'; modern = 'العصر الحديث'
 }
+# shortcuts: "arafetch ocean" or "arafetch abbasid"
+if ($Action -in 'gold', 'emerald', 'rose', 'ocean') { $Theme = $Action; $PSBoundParameters['Theme'] = $Action; $Action = 'show' }
+elseif ($eraNames.ContainsKey($Action)) { $Era = $Action; $Action = 'show' }
 if ($Era -and $eraNames.ContainsKey($Era)) { $Era = $eraNames[$Era] }
 
 # ---- Saved settings and history ----
@@ -46,21 +62,64 @@ function Write-Data($n, $data) {
 }
 
 $config = Read-Data config
-if (-not $config) { $config = @{ theme = 'gold'; size = 32; daily = 'off' } }
+if (-not $config) { $config = @{} }
+$defaults = @{ theme = 'gold'; size = 32; daily = 'off'; color = 'none'; frame = 'on'; poet = 'on'
+    bold = 'off'; align = 'center'; padding = 1; width = 0; animate = 'off'; translate = 'off' }
+foreach ($key in $defaults.Keys) { if ($null -eq $config[$key]) { $config[$key] = $defaults[$key] } }
+$hex = '^#[0-9a-fA-F]{6}$'
+$collections = Join-Path $dir 'collections'
+New-Item -ItemType Directory -Force $collections | Out-Null
 $last = Read-Data last
 $favs = @(Read-Data favorites | Where-Object { $_ })
 $themeNames = 'gold', 'emerald', 'rose', 'ocean', 'random', 'auto'
 
 switch ($Action) {
-    'explain' {
-        if (-not $last) { Write-Warning 'Show a verse first: arafetch'; return }
-        $meanings = Get-Content "$PSScriptRoot\meanings.json" -Raw -Encoding UTF8 | ConvertFrom-Json -AsHashtable
-        $text = $meanings[@($last.lines)[0]]
-        if (-not $text) { Write-Host 'No explanation for this verse yet.'; return }
-        # saved as a file too, because terminals may not join Arabic letters
-        $out = Join-Path $dir 'explain.txt'
-        Set-Content $out ((@($last.lines) + '' + $text) -join [Environment]::NewLine) -Encoding UTF8
-        Invoke-Item $out
+    'settings' {
+        $options = [ordered]@{
+            theme = $themeNames; color = 'none', '#88ccff', '#a3e635', '#f9a8d4', '#ffffff'
+            size = 24, 28, 32, 40, 48, 56; frame = 'on', 'rounded', 'off'; align = 'center', 'left', 'right'
+            padding = 0, 1, 2, 3; width = 0, 60, 80, 100, 120; bold = 'off', 'on'; poet = 'on', 'off'
+            animate = 'off', 'on'; translate = 'off', 'on'; daily = 'off', 'on'
+        }
+        $names = @($options.Keys)
+        $selected = 0
+        $e = [char]27
+        Write-Host 'Up/Down: choose   Left/Right: change   R: reset all   Enter: done'
+        while ($true) {
+            foreach ($i in 0..($names.Count - 1)) {
+                $mark = if ($i -eq $selected) { '>' } else { ' ' }
+                Write-Host "$e[2K $mark $($names[$i].PadRight(10)) $($config[$names[$i]])"
+            }
+            $press = [Console]::ReadKey($true).Key.ToString()
+            if ($press -in 'Enter', 'Escape', 'Q') { break }
+            $setting = $names[$selected]
+            $list = @($options[$setting])
+            $at = [Array]::IndexOf([string[]]$list, [string]$config[$setting])
+            switch ($press) {
+                'UpArrow' { $selected = ($selected + $names.Count - 1) % $names.Count }
+                'DownArrow' { $selected = ($selected + 1) % $names.Count }
+                'RightArrow' { $config[$setting] = $list[($at + 1) % $list.Count] }
+                'LeftArrow' { $config[$setting] = $list[([Math]::Max($at, 0) + $list.Count - 1) % $list.Count] }
+                'R' { foreach ($k in $defaults.Keys) { $config[$k] = $defaults[$k] } }
+            }
+            Write-Data config $config
+            Write-Host "$e[$($names.Count)A" -NoNewline
+        }
+        Write-Host 'Saved. Type arafetch to see it.'
+        return
+    }
+    'mine' {
+        $i = 0
+        Read-Data my-poems | Where-Object { $_ } | ForEach-Object { $i++; "$i. $($_.poet): $($_.lines -join ' / ')" }
+        if (-not $i) { Write-Host 'No verses of your own yet: arafetch add' }
+        return
+    }
+    'remove' {
+        $mine = @(Read-Data my-poems | Where-Object { $_ })
+        $n = 0
+        if (-not [int]::TryParse($Name, [ref]$n) -or $n -lt 1 -or $n -gt $mine.Count) { Write-Warning 'Use a number from: arafetch mine'; return }
+        Write-Data my-poems @($mine | Where-Object { $_ -ne $mine[$n - 1] })
+        Write-Host "Removed verse $n."
         return
     }
     'add' {
@@ -76,6 +135,10 @@ switch ($Action) {
     'help' {
         Write-Host @'
   arafetch                     show a verse
+  arafetch settings           change settings with the arrow keys
+  arafetch ocean              a theme: gold, emerald, rose, ocean
+  arafetch abbasid            an era
+  af                          short for arafetch
   arafetch copy                copy the last verse
   arafetch save [file.png]     save the last verse as a picture
   arafetch fav                 keep the last verse
@@ -85,6 +148,15 @@ switch ($Action) {
   arafetch -Era abbasid       jahili, islamic, umayyad, abbasid,
                               andalusi, mamluk, modern
   arafetch add                add your own verse
+  arafetch mine               list your verses
+  arafetch remove 2           delete one of them
+  arafetch -Collection name   verses from your collections folder
+  arafetch -Translate         English under the verse (some verses)
+  arafetch -Text              plain text, for copying or piping
+  arafetch -Animate           reveal the card from right to left
+  one run only: -Color '#88ccff' -Frame rounded -Bold -NoPoet -Align left
+                -Padding 0 -CardColumns 80 -Seed 7
+  settings: color, frame, poet, bold, align, padding, width, animate, translate
   arafetch -Poet <Tab>         choose a poet
   arafetch config theme ocean  gold, emerald, rose, ocean, random, auto
   arafetch config size 40      text size (14 to 96)
@@ -98,6 +170,12 @@ switch ($Action) {
             'theme' { $Value -in $themeNames }
             'size'  { $Value -match '^\d{2}$' -and [int]$Value -ge 14 -and [int]$Value -le 96 }
             'daily' { $Value -in 'on', 'off' }
+            'color' { $Value -eq 'none' -or $Value -match $hex }
+            'frame' { $Value -in 'on', 'off', 'rounded' }
+            'align' { $Value -in 'center', 'left', 'right' }
+            'padding' { $Value -match '^[0-5]$' }
+            'width' { $Value -match '^\d{1,3}$' -and ([int]$Value -eq 0 -or [int]$Value -ge 40) }
+            { $_ -in 'poet', 'bold', 'animate', 'translate' } { $Value -in 'on', 'off' }
             default { $false }
         }
         if (-not $ok) { Write-Warning 'Try: arafetch config theme ocean  (see: arafetch help)'; return }
@@ -121,7 +199,23 @@ switch ($Action) {
     }
 }
 
-if ($Action -ne 'save' -and -not $env:WT_SESSION) {
+if (-not $PSBoundParameters.ContainsKey('Color')) { $Color = $config.color }
+if ($Color -and $Color -ne 'none' -and $Color -notmatch $hex) { Write-Warning 'Color must look like #88ccff'; return }
+if ($PSBoundParameters.ContainsKey('Theme') -and -not $PSBoundParameters.ContainsKey('Color')) { $Color = 'none' }
+if (-not $Frame) { $Frame = $config.frame }
+if (-not $Align) { $Align = $config.align }
+if (-not $PSBoundParameters.ContainsKey('Padding')) { $Padding = [int]$config.padding }
+$cardLimit = if ($CardColumns) { $CardColumns } else { [int]$config.width }
+$useBold = $Bold -or $config.bold -eq 'on'
+$showPoet = -not $NoPoet -and $config.poet -eq 'on'
+$useAnimation = $Animate -or $config.animate -eq 'on'
+$useTranslation = $Translate -or $config.translate -eq 'on'
+function Find-Note($fileName, $verse) {
+    $p = "$PSScriptRoot\$fileName"
+    if (Test-Path $p) { (Get-Content $p -Raw -Encoding UTF8 | ConvertFrom-Json -AsHashtable)[@($verse.lines)[0]] }
+}
+
+if ($Action -notin 'save', 'explain' -and -not $Text -and -not $env:WT_SESSION) {
     Write-Host 'arafetch needs Windows Terminal 1.22 or newer.'
     return
 }
@@ -134,13 +228,19 @@ if ($Theme -eq 'auto') {
 if (-not $Size) { $Size = [int]$config.size }
 
 # ---- Choose the verse ----
-if ($Action -eq 'save') {
+if ($Action -in 'save', 'explain') {
     if (-not $last) { Write-Warning 'Show a verse first: arafetch'; return }
     $poem = $last
 } else {
     $pool = @(if ($Action -eq 'favs') { $favs } else {
-        Get-Content $File -Raw -Encoding UTF8 | ConvertFrom-Json
-        Read-Data my-poems | Where-Object { $_ }
+        if ($Collection) {
+            $path = Join-Path $collections "$Collection.json"
+            if (Test-Path $path) { Get-Content $path -Raw -Encoding UTF8 | ConvertFrom-Json }
+        } else {
+            Get-Content $File -Raw -Encoding UTF8 | ConvertFrom-Json
+            Read-Data my-poems | Where-Object { $_ }
+            Get-ChildItem $collections -Filter *.json | ForEach-Object { Get-Content $_.FullName -Raw -Encoding UTF8 | ConvertFrom-Json }
+        }
     })
     if ($Poet) { $pool = @($pool | Where-Object { $_.poet -like "*$Poet*" }) }
     if ($Era) {
@@ -157,10 +257,27 @@ if ($Action -eq 'save') {
         $recent = @(Read-Data recent)
         $fresh = @($pool | Where-Object { ($_.lines -join '|') -notin $recent })
         if (-not $fresh) { $fresh = $pool }
-        $poem = $fresh | Get-Random
+        $poem = if ($PSBoundParameters.ContainsKey('Seed')) { $pool | Get-Random -SetSeed $Seed } else { $fresh | Get-Random }
         Write-Data recent @(@($recent + ($poem.lines -join '|')) | Where-Object { $_ } | Select-Object -Last 100)
     }
     Write-Data last @{ poet = $poem.poet; lines = @($poem.lines) }
+}
+
+$note = $null
+$noteRtl = $true
+if ($Action -eq 'explain') {
+    $note = Find-Note 'meanings.json' $poem
+    if (-not $note) { Write-Host 'No explanation for this verse yet.'; return }
+    if (-not $env:WT_SESSION) { @($poem.lines) + $note; return }
+} elseif ($useTranslation) {
+    $note = Find-Note 'translations.json' $poem
+    $noteRtl = $false
+}
+if ($Text) {
+    @($poem.lines)
+    if ($showPoet) { "— $($poem.poet)" }
+    if ($note) { $note }
+    return
 }
 
 Add-Type -AssemblyName System.Drawing
@@ -191,8 +308,9 @@ if (-not $family) {
 
 # ---- Layout ----
 $px = [System.Drawing.GraphicsUnit]::Pixel
-$verseFont = New-Object System.Drawing.Font($family, [single]$Size, [System.Drawing.FontStyle]::Regular, $px)
-$poetFont = New-Object System.Drawing.Font($family, [single]($Size * 0.75), [System.Drawing.FontStyle]::Regular, $px)
+$style = if ($useBold) { [System.Drawing.FontStyle]::Bold } else { [System.Drawing.FontStyle]::Regular }
+$verseFont = New-Object System.Drawing.Font($family, [single]$Size, $style, $px)
+$poetFont = New-Object System.Drawing.Font($family, [single]($Size * 0.75), $style, $px)
 $format = New-Object System.Drawing.StringFormat
 $format.FormatFlags = 'DirectionRightToLeft, NoWrap'
 $format.Alignment = 'Center'
@@ -204,13 +322,14 @@ $textWidth = ($poem.lines | ForEach-Object { $g.MeasureString($_, $verseFont).Wi
 $g.Dispose(); $probe.Dispose()
 
 $columns = $Host.UI.RawUI.WindowSize.Width
-$maxWidth = if ($Action -eq 'save') { 4000 } else { $columns * 10 }
+$limit = if ($cardLimit) { [Math]::Min($columns, $cardLimit) } else { $columns }
+$maxWidth = if ($Action -eq 'save') { 4000 } else { $limit * 10 }
 # shrink the text until the longest line fits the window
 if ($textWidth + 120 -gt $maxWidth -and $Size -gt 14) {
     $scale = [Math]::Max(0.3, ($maxWidth - 120) / $textWidth)
     $Size = [Math]::Max(14, [Math]::Min($Size - 1, [int][Math]::Floor($Size * $scale)))
-    $verseFont = New-Object System.Drawing.Font($family, [single]$Size, [System.Drawing.FontStyle]::Regular, $px)
-    $poetFont = New-Object System.Drawing.Font($family, [single]($Size * 0.75), [System.Drawing.FontStyle]::Regular, $px)
+    $verseFont = New-Object System.Drawing.Font($family, [single]$Size, $style, $px)
+    $poetFont = New-Object System.Drawing.Font($family, [single]($Size * 0.75), $style, $px)
     $g2 = [System.Drawing.Graphics]::FromImage((New-Object System.Drawing.Bitmap(1, 1)))
     $textWidth = ($poem.lines | ForEach-Object { $g2.MeasureString($_, $verseFont).Width } | Measure-Object -Maximum).Maximum
     $g2.Dispose()
@@ -229,7 +348,17 @@ $rows = if ($beside) { 1 } else { @($poem.lines).Count }
 $textTop = $margin + 22
 $dividerY = $textTop + $lineHeight * $rows + 16
 $poetTop = $dividerY + 14
-$height = [int]($poetTop + $poetFont.GetHeight() + $margin)
+$height = [int]($poetTop + $(if ($showPoet) { $poetFont.GetHeight() } else { 0 }) + $margin)
+$noteTop = $height - $margin + 8
+if ($note) {
+    $noteFormat = New-Object System.Drawing.StringFormat
+    $noteFormat.Alignment = 'Center'
+    if ($noteRtl) { $noteFormat.FormatFlags = 'DirectionRightToLeft' }
+    $g3 = [System.Drawing.Graphics]::FromImage((New-Object System.Drawing.Bitmap(1, 1)))
+    $noteHeight = [int][Math]::Ceiling($g3.MeasureString($note, $poetFont, ($width - 80), $noteFormat).Height)
+    $g3.Dispose()
+    $height = $noteTop + $noteHeight + $margin
+}
 
 # ---- Draw in white; colors are added while encoding ----
 $bmp = New-Object System.Drawing.Bitmap($width, $height)
@@ -282,6 +411,7 @@ foreach ($side in -1, 1) {
     Add-Shape ($mid + $side * 114) $dividerY 3 0.4 2
 }
 
+if ($Frame -eq 'on') {
 # Frame: corner brackets, thin rails and a crowning star
 $left = 10; $right = $width - 10; $top = 16; $bottom = $height - 10
 foreach ($c in @(@($left, $top, 1, 1), @($right, $top, -1, 1), @($left, $bottom, 1, -1), @($right, $bottom, -1, -1))) {
@@ -297,6 +427,17 @@ Add-Line 52 $bottom ($width - 52) $bottom 90 1
 Add-Shape $mid $top 13 0.62 8
 Add-Shape ($mid - 22) $top 3 0.4 2
 Add-Shape ($mid + 22) $top 3 0.4 2
+} elseif ($Frame -eq 'rounded') {
+    $path = New-Object System.Drawing.Drawing2D.GraphicsPath
+    $path.AddArc(10, 10, 36, 36, 180, 90)
+    $path.AddArc(($width - 46), 10, 36, 36, 270, 90)
+    $path.AddArc(($width - 46), ($height - 46), 36, 36, 0, 90)
+    $path.AddArc(10, ($height - 46), 36, 36, 90, 90)
+    $path.CloseFigure()
+    $pen = New-Object System.Drawing.Pen($white, 2)
+    $g.DrawPath($pen, $path)
+    $pen.Dispose(); $path.Dispose()
+}
 
 $box = New-Object System.Drawing.RectangleF(0, $poetTop, $width, ($height - $poetTop))
 $caption = $poem.poet
@@ -305,12 +446,17 @@ if (Test-Path $erasFile) {
     $poetEra = (Get-Content $erasFile -Raw -Encoding UTF8 | ConvertFrom-Json -AsHashtable)[$poem.poet]
     if ($poetEra) { $caption += "  ·  $poetEra" }
 }
-$g.DrawString($caption, $poetFont, $white, $box, $format)
+if ($showPoet) { $g.DrawString($caption, $poetFont, $white, $box, $format) }
+if ($note) {
+    $noteBox = New-Object System.Drawing.RectangleF(40, $noteTop, ($width - 80), ($noteHeight + 8))
+    $g.DrawString($note, $poetFont, $white, $noteBox, $noteFormat)
+}
 
 $g.Dispose()
 
 # ---- Colors and pixels ----
-$stops = $themes[$Theme] | ForEach-Object { [System.Drawing.ColorTranslator]::FromHtml($_) }
+$palette = if ($Color -and $Color -ne 'none') { $Color, $Color, $Color } else { $themes[$Theme] }
+$stops = $palette | ForEach-Object { [System.Drawing.ColorTranslator]::FromHtml($_) }
 [int[]]$rgb = @(foreach ($i in 0..8) {
     $a, $b, $t = if ($i -le 4) { $stops[0], $stops[1], ($i / 4) } else { $stops[1], $stops[2], (($i - 4) / 4) }
     $a.R + ($b.R - $a.R) * $t; $a.G + ($b.G - $a.G) * $t; $a.B + ($b.B - $a.B) * $t
@@ -393,6 +539,24 @@ if ($Action -eq 'save') {
 }
 $bmp.UnlockBits($data); $bmp.Dispose()
 
-$pad = [Math]::Max(0, [int][Math]::Floor(($columns - $width / 10) / 2))
-Write-Host
-Write-Host ((' ' * $pad) + [ArafetchImage]::Sixel($pixels, $width, $height, $poetTop, $rgb))
+$free = [Math]::Max(0, [int][Math]::Floor($columns - $width / 10))
+$pad = switch ($Align) { 'left' { 0 } 'right' { $free } default { [int][Math]::Floor($free / 2) } }
+for ($i = 0; $i -lt $Padding; $i++) { Write-Host }
+$image = [ArafetchImage]::Sixel($pixels, $width, $height, $poetTop, $rgb)
+# Windows Terminal counts a Sixel row of text as 20 pixels
+$cellRows = [int][Math]::Ceiling($height / 20)
+if ($useAnimation -and $cellRows -lt $Host.UI.RawUI.WindowSize.Height - 1) {
+    $e = [char]27
+    Write-Host ("`n" * $cellRows) -NoNewline   # make room, so nothing scrolls mid-way
+    Write-Host "$e[$($cellRows)A$($e)7" -NoNewline
+    foreach ($step in 1..11) {
+        $part = [byte[]]$pixels.Clone()
+        $hidden = [int]($width * (12 - $step) / 12)
+        for ($y = 0; $y -lt $height; $y++) { [Array]::Clear($part, $y * $width * 4, $hidden * 4) }
+        Write-Host "$($e)8$(' ' * $pad)$([ArafetchImage]::Sixel($part, $width, $height, $poetTop, $rgb))" -NoNewline
+        Start-Sleep -Milliseconds 40
+    }
+    Write-Host "$($e)8" -NoNewline
+}
+Write-Host ((' ' * $pad) + $image)
+for ($i = 1; $i -lt $Padding; $i++) { Write-Host }
