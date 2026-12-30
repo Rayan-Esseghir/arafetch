@@ -5,7 +5,7 @@
 ### ديوان العرب في طرفيّتك
 
 **Classical Arabic poetry in your terminal, properly shaped and beautifully framed.**
-
+![Version: 2.1.0](https://img.shields.io/badge/Version-2.1.0-B8862F)
 ![PowerShell 7](https://img.shields.io/badge/PowerShell-7-5391FE?logo=powershell&logoColor=white)
 ![Windows Terminal 1.22+](https://img.shields.io/badge/Windows_Terminal-1.22+-4D4D4D?logo=windowsterminal&logoColor=white)
 ![Rendering: Sixel](https://img.shields.io/badge/Rendering-Sixel-B8862F)
