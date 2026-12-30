@@ -287,74 +287,107 @@ function Import-Encoder {
     $code = @'
 using System;
 using System.Collections.Generic;
-using System.Linq;
 using System.Text;
-public static class ArafetchSixel {
+// One finished card: the colors are chosen once, then any column range can be encoded.
+public class ArafetchSixel {
+    readonly int w, h, count;
+    readonly short[] map;     // color number of each pixel, -1 = see-through
+    readonly string head;
+
     // px is BGRA. Alpha under 32 stays see-through, the rest is darkened by its alpha.
-    public static string Encode(byte[] px, int w, int h) {
-        var key = new int[w * h];
-        var sums = new Dictionary<int, long[]>();
-        for (int i = 0; i < w * h; i++) {
-            int a = px[i * 4 + 3];
-            if (a < 32) { key[i] = -1; continue; }
-            int b = px[i * 4] * a / 255, g = px[i * 4 + 1] * a / 255, r = px[i * 4 + 2] * a / 255;
+    public ArafetchSixel(byte[] px, int width, int height) {
+        w = width; h = height;
+        map = new short[w * h];
+        var keys = new int[w * h];
+        var hits = new int[32768];
+        var sr = new long[32768]; var sg = new long[32768]; var sb = new long[32768];
+        var used = new List<int>();
+        for (int i = 0, p = 0; i < keys.Length; i++, p += 4) {
+            int a = px[p + 3];
+            if (a < 32) { keys[i] = -1; continue; }
+            int b = px[p], g = px[p + 1], r = px[p + 2];
+            if (a != 255) { b = b * a / 255; g = g * a / 255; r = r * a / 255; }
             int k = (r >> 3) << 10 | (g >> 3) << 5 | (b >> 3);
-            key[i] = k;
-            long[] s;
-            if (!sums.TryGetValue(k, out s)) sums[k] = s = new long[4];
-            s[0] += r; s[1] += g; s[2] += b; s[3]++;
+            keys[i] = k;
+            if (hits[k]++ == 0) used.Add(k);
+            sr[k] += r; sg[k] += g; sb[k] += b;
         }
-        var top = sums.OrderByDescending(p => p.Value[3]).Take(255).ToList();
-        var index = new Dictionary<int, int>();
-        var colors = top.Select(p => new long[] { p.Value[0] / p.Value[3], p.Value[1] / p.Value[3], p.Value[2] / p.Value[3] }).ToList();
-        for (int i = 0; i < top.Count; i++) index[top[i].Key] = i;
-        foreach (var p in sums) {
-            if (index.ContainsKey(p.Key)) continue;
-            long r = p.Value[0] / p.Value[3], g = p.Value[1] / p.Value[3], b = p.Value[2] / p.Value[3], best = long.MaxValue;
-            for (int i = 0; i < colors.Count; i++) {
-                long d = (r - colors[i][0]) * (r - colors[i][0]) + (g - colors[i][1]) * (g - colors[i][1]) + (b - colors[i][2]) * (b - colors[i][2]);
-                if (d < best) { best = d; index[p.Key] = i; }
+        used.Sort((x, y) => hits[y] != hits[x] ? hits[y] - hits[x] : x - y);
+        count = Math.Min(255, used.Count);
+        var cr = new int[count]; var cg = new int[count]; var cb = new int[count];
+        var index = new short[32768];
+        var o = new StringBuilder("\u001bP0;1q\"1;1;").Append(w).Append(';').Append(h);
+        for (int n = 0; n < used.Count; n++) {
+            int k = used[n];
+            int r = (int)(sr[k] / hits[k]), g = (int)(sg[k] / hits[k]), b = (int)(sb[k] / hits[k]);
+            if (n < count) {
+                cr[n] = r; cg[n] = g; cb[n] = b; index[k] = (short)n;
+                o.Append('#').Append(n).Append(";2;").Append(r * 100 / 255).Append(';').Append(g * 100 / 255).Append(';').Append(b * 100 / 255);
+            } else {
+                int best = int.MaxValue;
+                for (int c = 0; c < count; c++) {
+                    int d = (r - cr[c]) * (r - cr[c]) + (g - cg[c]) * (g - cg[c]) + (b - cb[c]) * (b - cb[c]);
+                    if (d < best) { best = d; index[k] = (short)c; }
+                }
             }
         }
-        var o = new StringBuilder("\u001bP0;1q\"1;1;" + w + ";" + h);
-        for (int i = 0; i < colors.Count; i++)
-            o.Append("#" + i + ";2;" + colors[i][0] * 100 / 255 + ";" + colors[i][1] * 100 / 255 + ";" + colors[i][2] * 100 / 255);
+        head = o.ToString();
+        for (int i = 0; i < map.Length; i++) map[i] = keys[i] < 0 ? (short)-1 : index[keys[i]];
+    }
+
+    static void Run(StringBuilder o, char c, int n) {
+        if (n > 3) o.Append('!').Append(n).Append(c);
+        else o.Append(c, n);
+    }
+
+    public string Encode() { return Encode(0, w); }
+
+    // only columns x0 to x1; the rest of the picture is left as it is on screen
+    public string Encode(int x0, int x1) {
+        var o = new StringBuilder(head, head.Length + w * h / 4);
+        var rows = new byte[count][];
+        var first = new int[count]; var last = new int[count];
+        var used = new List<int>(count);
+        for (int c = 0; c < count; c++) first[c] = -1;
         for (int y = 0; y < h; y += 6) {
-            var band = new SortedDictionary<int, int[]>();
-            for (int bit = 0; bit < 6 && y + bit < h; bit++)
-                for (int x = 0; x < w; x++) {
-                    int k = key[(y + bit) * w + x];
-                    if (k < 0) continue;
-                    int c = index[k];
-                    int[] row;
-                    if (!band.TryGetValue(c, out row)) band[c] = row = new int[w];
-                    row[x] |= 1 << bit;
+            used.Clear();
+            for (int bit = 0; bit < 6 && y + bit < h; bit++) {
+                int at = (y + bit) * w;
+                for (int x = x0; x < x1; x++) {
+                    int c = map[at + x];
+                    if (c < 0) continue;
+                    if (rows[c] == null) rows[c] = new byte[w];
+                    if (first[c] < 0) { first[c] = x; last[c] = x; used.Add(c); }
+                    else if (x < first[c]) first[c] = x;
+                    else if (x > last[c]) last[c] = x;
+                    rows[c][x] |= (byte)(1 << bit);
                 }
-            foreach (var item in band) {
-                o.Append("#" + item.Key);
-                for (int x = 0, run; x < w; x += run) {
-                    run = 1;
-                    while (x + run < w && item.Value[x + run] == item.Value[x]) run++;
-                    if (run > 3) o.Append("!" + run).Append((char)(63 + item.Value[x]));
-                    else o.Append((char)(63 + item.Value[x]), run);
+            }
+            foreach (int c in used) {
+                var row = rows[c];
+                o.Append('#').Append(c);
+                Run(o, '?', first[c]);
+                for (int x = first[c], n; x <= last[c]; x += n) {
+                    byte v = row[x];
+                    for (n = 1; x + n <= last[c] && row[x + n] == v; n++) { }
+                    Run(o, (char)(63 + v), n);
                 }
                 o.Append('$');
+                Array.Clear(row, first[c], last[c] - first[c] + 1);
+                first[c] = -1;
             }
             o.Append('-');
         }
         return o.Append("\u001b\\").ToString();
     }
 
-    // one animation frame, t goes from 0 to 1
+    // a changed copy of the pixels for "fade" and "shimmer", t goes from 0 to 1
     public static byte[] Frame(byte[] px, int w, int h, string kind, double t) {
         var part = (byte[])px.Clone();
-        for (int y = 0; y < h; y++)
-            for (int x = 0; x < w; x++) {
-                int i = (y * w + x) * 4;
-                if (kind == "wipe" && x < w * (1 - t)) part[i + 3] = 0;
-                else if (kind == "unroll" && Math.Abs(x - w / 2) > w * t / 2) part[i + 3] = 0;
-                else if (kind == "fade") for (int k = 0; k < 3; k++) part[i + k] = (byte)(part[i + k] * t);
-                else if (kind == "shimmer") {
+        for (int y = 0, i = 0; y < h; y++)
+            for (int x = 0; x < w; x++, i += 4) {
+                if (kind == "fade") for (int k = 0; k < 3; k++) part[i + k] = (byte)(part[i + k] * t);
+                else {
                     double d = Math.Abs(x + y - t * (w + h));
                     if (d < 40) for (int k = 0; k < 3; k++) part[i + k] = (byte)(part[i + k] + (255 - part[i + k]) * (1 - d / 40) * 0.6);
                 }

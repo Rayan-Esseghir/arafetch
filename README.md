@@ -17,10 +17,11 @@
 
 ## ✨ Why arafetch
 
-- **Real Arabic.** Joined letters and right-to-left order, drawn in [Amiri](https://github.com/google/fonts/tree/main/ofl/amiri).
+- **Real Arabic.** Joined letters and right-to-left order, drawn in [Amiri](https://github.com/google/fonts/tree/main/ofl/amiri) and three other optional fonts.
 - **459 verses**, from the Jahili poets to modern ones, filtered by poet or era.
 - **Classical design.** Side-by-side half-lines, eight-pointed stars and the poet's era.
-- **Yours to shape.** Themes, any color, frames, alignment, animation.
+- **Ten styles.** Old parchment, night sky, desert sunset and more. Tick your favorites and cycle between them.
+- **Yours to shape.** Themes, any color, frames, backgrounds, animations and your own styles.
 - **Keeps what you love.** Favorites, your own verses, PNG export.
 
 ## 🚀 Install
@@ -49,7 +50,11 @@ Needs **PowerShell 7** and **Windows Terminal 1.22 or newer**.
 | Command | What it does |
 | --- | --- |
 | `arafetch` or `af` | Show a verse |
-| `arafetch settings` | Change settings with the arrow keys |
+| `arafetch settings` | Change settings with the arrow keys, with preview |
+| `arafetch styles` | Tick favorite styles and choose how they cycle |
+| `arafetch paper` | Use a style once |
+| `arafetch styles new <name>` | Create your own style file |
+| `arafetch fonts` | Download the extra fonts |
 | `arafetch ocean` | Use a theme once |
 | `arafetch abbasid` | A verse from one era |
 | `arafetch daily` | Today's verse |
@@ -67,12 +72,14 @@ Needs **PowerShell 7** and **Windows Terminal 1.22 or newer**.
 arafetch -Era abbasid          # jahili, islamic, umayyad, abbasid, andalusi, mamluk, modern
 arafetch -Poet <Tab>           # pick a poet
 arafetch -Translate            # English under the verse (some verses)
-arafetch -Animate              # reveal from right to left
+arafetch -Animate              # animate the card
+arafetch -Look night           # any style, including your own
+arafetch -Background transparent
 arafetch -Text                 # plain text, for piping
-arafetch -Frame rounded -Color '#88ccff' -Bold -Align left
+arafetch -Frame double -Color '#88ccff' -Bold -Align left
 ```
 
-Also: `-Theme`, `-Size`, `-Font`, `-Padding`, `-CardColumns`, `-NoPoet`, `-Seed`, `-Collection`, `-File`.
+Also: `-Preview` (does not change history or cycling), `-Theme`, `-Size`, `-Font`, `-Padding`, `-CardColumns`, `-NoPoet`, `-Seed`, `-Collection`, `-File`.
 
 ## ⚙️ Settings
 
@@ -80,16 +87,49 @@ Save a choice with `arafetch config <name> <value>`.
 
 | Name | Values | Default |
 | --- | --- | --- |
+| `look` | a style name | classic |
+| `rotate` | off, order, random, time, era | off |
+| `background` | auto, solid, transparent | auto |
+| `frame` | auto, off, corners, rounded, double, stars, kufic, arch | auto |
+| `ornament` | on, off | on |
+| `divider` | auto, star, line, dots, brush, off | auto |
+| `font` | auto, amiri, ruqaa, kufi, scheherazade | auto |
 | `theme` | gold, emerald, rose, ocean, random, auto | gold |
-| `color` | `'#rrggbb'` or none (overrides the theme) | none |
+| `color` | `'#rrggbb'` or none (overrides the style and theme) | none |
 | `size` | 14 to 96 | 32 |
-| `frame` | on, off, rounded | on |
 | `align` | center, left, right | center |
 | `padding` | 0 to 5 blank lines | 1 |
 | `width` | 0 (window width) or 40 and up, in columns | 0 |
-| `bold`, `animate`, `translate` | on, off | off |
+| `animate` | off, wipe, unroll, fade, shimmer | off |
+| `bold`, `translate` | on, off | off |
 | `poet` | on, off | on |
 | `daily` | on, off | off |
+
+`auto` means the current style decides. Your ticked styles are chosen with `arafetch styles`.
+
+## 🖼 Styles
+
+| `classic` (default) | `paper` |
+| :---: | :---: |
+| ![classic](assets/styles/style-classic.png) | ![paper](assets/styles/style-paper.png) |
+| **`manuscript`** | **`andalus`** |
+| ![manuscript](assets/styles/style-manuscript.png) | ![andalus](assets/styles/style-andalus.png) |
+| **`kufic`** | **`night`** |
+| ![kufic](assets/styles/style-kufic.png) | ![night](assets/styles/style-night.png) |
+| **`desert`** | **`marble`** |
+| ![desert](assets/styles/style-desert.png) | ![marble](assets/styles/style-marble.png) |
+| **`ink`** | **`mihrab`** |
+| ![ink](assets/styles/style-ink.png) | ![mihrab](assets/styles/style-mihrab.png) |
+
+### Cycling
+
+Tick styles in `arafetch styles`, then choose a mode: `order`, `random`, `time` (by time of day) or `era` (by the poet's era). `off` always uses one style.
+
+`paper`, `manuscript` and `marble` are always solid, so their dark ink stays readable.
+
+### Your own style
+
+`arafetch styles new mystyle` creates `%LOCALAPPDATA%\arafetch\looks\mystyle.json`. Edit its colors, frame, ornament, divider and font, then run `arafetch -Look mystyle`.
 
 ## 🎨 Themes
 
@@ -99,7 +139,9 @@ Save a choice with `arafetch config <name> <value>`.
 | **Rose** | **Ocean** |
 | ![rose](assets/rose.png) | ![ocean](assets/ocean.png) |
 
-`auto` changes the theme with the time of day.
+Themes recolor `classic`, `kufic` and `ink`. Other styles keep their own colors unless you ask for a theme on that run, such as `arafetch paper -Theme ocean`.
+
+The `auto` theme changes with the time of day.
 
 ## 📜 Your own poetry
 
@@ -128,6 +170,7 @@ Terminals often mangle Arabic, so arafetch lets Windows draw the verse as an ima
 | `arafetch` is not recognized | Open a new tab, or run `. $PROFILE` |
 | Scripts are disabled | `Set-ExecutionPolicy -Scope CurrentUser RemoteSigned` |
 | Nothing appears | Use Windows Terminal 1.22 or newer |
+| A style's font looks like Amiri | Run `arafetch fonts` |
 | Command broke after moving the folder | Run `.\install.ps1` again |
 | You need the text, not the picture | `arafetch copy` |
 

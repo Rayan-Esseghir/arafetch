@@ -482,17 +482,36 @@ $bmp.UnlockBits($data); $bmp.Dispose()
 $free = [Math]::Max(0, [int][Math]::Floor($columns - $width / 10))
 $pad = switch ($Align) { 'left' { 0 } 'right' { $free } default { [int][Math]::Floor($free / 2) } }
 for ($i = 0; $i -lt $Padding; $i++) { Write-Host }
-$image = [ArafetchSixel]::Encode($pixels, $width, $height)
+$card = [ArafetchSixel]::new($pixels, $width, $height)
+$image = $card.Encode()
 # Windows Terminal counts a Sixel row of text as 20 pixels
 $cellRows = [int][Math]::Ceiling($height / 20)
 if ($motion -ne 'off' -and $cellRows -lt $Host.UI.RawUI.WindowSize.Height - 1) {
     $e = [char]27
     Write-Host ("`n" * $cellRows) -NoNewline   # make room, so nothing scrolls mid-way
     Write-Host "$e[$($cellRows)A$($e)7" -NoNewline
-    foreach ($step in 1..11) {
-        $part = [ArafetchSixel]::Frame($pixels, $width, $height, $motion, $step / 12)
-        Write-Host "$($e)8$(' ' * $pad)$([ArafetchSixel]::Encode($part, $width, $height))" -NoNewline
-        Start-Sleep -Milliseconds 40
+    $indent = ' ' * $pad
+    $clock = [Diagnostics.Stopwatch]::StartNew()
+    $steps = 10
+    foreach ($step in 1..$steps) {
+        $now = $step / $steps; $before = ($step - 1) / $steps
+        # wipe and unroll send only the new strip, which is much less to draw
+        $parts = switch ($motion) {
+            'wipe' { $card.Encode([int]($width * (1 - $now)), [int]($width * (1 - $before))) }
+            'unroll' {
+                $half = $width / 2
+                $card.Encode([int]($half * (1 - $now)), [int]($half * (1 - $before)))
+                $card.Encode([int]($half * (1 + $before)), [int]($half * (1 + $now)))
+            }
+            default {
+                $changed = [ArafetchSixel]::Frame($pixels, $width, $height, $motion, $now)
+                [ArafetchSixel]::new($changed, $width, $height).Encode()
+            }
+        }
+        foreach ($part in $parts) { Write-Host "$($e)8$indent$part" -NoNewline }
+        # keep a steady pace: wait only for what is left of this frame's time
+        $wait = $step * 30 - $clock.ElapsedMilliseconds
+        if ($wait -gt 0) { Start-Sleep -Milliseconds $wait }
     }
     Write-Host "$($e)8" -NoNewline
 }
